@@ -17,7 +17,9 @@ public class GreetingCompletionService
         ITemporalNexusClient client,
         OnCompleteRequest<GreetingOutput, IGreetingCompletionService.CallbackContext> request)
     {
-        var operationId = request.SourceContext.OperationId;
+        // SourceContext is optional, but this sample always attaches one.
+        var operationId = request.SourceContext?.OperationId ??
+            throw new InvalidOperationException("Expected CallbackContext from the caller");
         var record = request.Result switch
         {
             OnCompleteRequestResult<GreetingOutput>.Success success =>
