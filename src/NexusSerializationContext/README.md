@@ -89,7 +89,7 @@ established encryption implementation and secure key storage.
 ## Prerequisites
 
 Install the [.NET 10 SDK](https://dotnet.microsoft.com/download). This repository
-uses Temporal .NET SDK 1.22.0.
+uses Temporal .NET SDK 1.23.0.
 Use a Temporal Server that supports Nexus serialization-context propagation for
 workflow-backed asynchronous operations. For the local walkthrough, download the prerelease
 [Temporal CLI `v1.9.3-nexus-serialization-context`](https://github.com/temporalio/cli/releases/tag/v1.9.3-nexus-serialization-context).
