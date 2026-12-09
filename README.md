@@ -31,6 +31,7 @@ Prerequisites:
 * [MicrosoftAgentFramework](src/MicrosoftAgentFramework) - Run Microsoft Agent Framework agents inside Workflows: model, tool and MCP calls as Activities, with approvals, structured output, streaming and Continue-As-New.
 * [Mutex](src/Mutex) - How to implement a mutex as a workflow. Demonstrates how to avoid race conditions or parallel mutually exclusive operations on the same resource.
 * [NexusCancellation](src/NexusCancellation) - Demonstrates how to cancel a running Nexus operation from a caller workflow.
+* [NexusCompletionCallbacks](src/NexusCompletionCallbacks) - Receive the outcome of a standalone Nexus operation through a Nexus completion callback.
 * [NexusContextPropagation](src/NexusContextPropagation) - Context propagation through Nexus services.
 * [NexusDependencyInjection](src/NexusDependencyInjection) - How to configure a Nexus service handler for dependency injection using a generic host worker.
 * [Nexus Messaging](src/NexusMessaging): Demonstrates how to send signal, update and query messages through Nexus.

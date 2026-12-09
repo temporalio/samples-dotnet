@@ -67,6 +67,9 @@
   <Folder Name="/src/NexusCancellation/">
     <Project Path="src/NexusCancellation/TemporalioSamples.NexusCancellation.csproj" />
   </Folder>
+  <Folder Name="/src/NexusCompletionCallbacks/">
+    <Project Path="src/NexusCompletionCallbacks/TemporalioSamples.NexusCompletionCallbacks.csproj" />
+  </Folder>
   <Folder Name="/src/NexusContextPropagation/">
     <Project Path="src/NexusContextPropagation/TemporalioSamples.NexusContextPropagation.csproj" />
   </Folder>
