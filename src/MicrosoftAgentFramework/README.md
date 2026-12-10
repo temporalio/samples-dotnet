@@ -21,7 +21,7 @@ These samples show the [Temporal plugin for Microsoft Agent Framework](https://g
 
 ## Prerequisites
 
-1. The .NET 10 SDK, which this samples repository builds with (`global.json`); the plugin itself targets net8.0.
+1. The .NET 10 SDK, which this samples repository builds with (`global.json`); the plugin itself targets net10.0.
 
 2. A local Temporal Service from the [Temporal CLI](https://docs.temporal.io/cli):
 
