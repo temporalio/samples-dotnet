@@ -23,7 +23,7 @@ public class NexusCompletionCallbacksTests(ITestOutputHelper output) : TestBase(
         {
             DevServerOptions = new()
             {
-                DownloadVersion = "v1.9.2-nexus-handler-callbacks",
+                DownloadVersion = "v1.10.5-nexus-handler-callbacks",
                 ExtraArgs =
                     [
                         "--dynamic-config-value",
