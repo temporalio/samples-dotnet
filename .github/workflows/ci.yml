@@ -7,7 +7,6 @@ on:
       - "releases/*"
 permissions:
   contents: read
-  actions: write
 
 jobs:
   build-lint-test:
@@ -25,7 +24,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Print build information
-        run: "echo head_ref: ${{ github.head_ref }}, ref: ${{ github.ref }}, os: ${{ matrix.os }}"
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          REF: ${{ github.ref }}
+          MATRIX_OS: ${{ matrix.os }}
+        shell: bash
+        run: |
+          echo "head_ref: ${HEAD_REF}, ref: ${REF}, os: ${MATRIX_OS}"
 
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
