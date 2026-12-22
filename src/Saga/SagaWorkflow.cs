@@ -13,18 +13,23 @@ public class SagaWorkflow
         var logger = Workflow.Logger;
 
         var options = new ActivityOptions() { StartToCloseTimeout = TimeSpan.FromSeconds(90) };
+        var compensationOptions = new ActivityOptions()
+        {
+            StartToCloseTimeout = TimeSpan.FromSeconds(90),
+            CancellationToken = CancellationToken.None,
+        };
 
         try
         {
             compensations.Add(async () => await Workflow.ExecuteActivityAsync(
                         () => Activities.WithdrawCompensation(transfer),
-                        options));
+                        compensationOptions));
 
             await Workflow.ExecuteActivityAsync(() => Activities.Withdraw(transfer), options);
 
             compensations.Add(async () => await Workflow.ExecuteActivityAsync(
                        () => Activities.DepositCompensation(transfer),
-                       options));
+                       compensationOptions));
 
             await Workflow.ExecuteActivityAsync(() => Activities.Deposit(transfer), options);
 
