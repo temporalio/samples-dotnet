@@ -1,5 +1,6 @@
 ﻿namespace TemporalioSamples.Mutex.Impl;
 
+using Temporalio.Exceptions;
 using Temporalio.Workflows;
 
 internal record AcquireLockInput(string ReleaseSignalName);
@@ -22,18 +23,23 @@ public static class WorkflowMutex
         var initiatorId = Workflow.Info.WorkflowId;
         var lockStarted = Workflow.UtcNow;
 
+        var mutexWorkflowId = $"{MutexWorkflowIdPrefix}{resourceId}";
         string? releaseSignalName = null;
+        bool abandoned = false;
         var acquireLockSignalName = Workflow.NewGuid().ToString();
-        var signalDefinition = WorkflowSignalDefinition.CreateWithoutAttribute(acquireLockSignalName, (AcquireLockInput input) =>
+        var signalDefinition = WorkflowSignalDefinition.CreateWithoutAttribute(acquireLockSignalName, async (AcquireLockInput input) =>
         {
             releaseSignalName = input.ReleaseSignalName;
 
-            return Task.CompletedTask;
+            if (abandoned)
+            {
+                await ReleaseAsync(mutexWorkflowId, input.ReleaseSignalName);
+            }
         });
         Workflow.Signals[acquireLockSignalName] = signalDefinition;
         try
         {
-            var startMutexWorkflowInput = new SignalWithStartMutexWorkflowInput($"{MutexWorkflowIdPrefix}{resourceId}", resourceId, acquireLockSignalName, lockTimeout);
+            var startMutexWorkflowInput = new SignalWithStartMutexWorkflowInput(mutexWorkflowId, resourceId, acquireLockSignalName, lockTimeout);
             await Workflow.ExecuteActivityAsync<MutexActivities>(
                 act => act.SignalWithStartMutexWorkflowAsync(startMutexWorkflowInput),
                 new ActivityOptions { StartToCloseTimeout = TimeSpan.FromMinutes(1), });
@@ -50,9 +56,24 @@ public static class WorkflowMutex
 
             return new LockHandle(initiatorId, startMutexWorkflowInput.MutexWorkflowId, resourceId, releaseSignalName!);
         }
+        catch (Exception e) when (TemporalException.IsCanceledException(e))
+        {
+            // The lock may already have been granted, or may be granted later. Hand it straight back.
+            abandoned = true;
+            if (releaseSignalName != null)
+            {
+                await ReleaseAsync(mutexWorkflowId, releaseSignalName);
+            }
+
+            throw;
+        }
         finally
         {
-            Workflow.Signals.Remove(acquireLockSignalName);
+            // A waiter that gave up keeps listening, so that it can hand back a late grant
+            if (!abandoned)
+            {
+                Workflow.Signals.Remove(acquireLockSignalName);
+            }
         }
     }
 
@@ -65,6 +86,13 @@ public static class WorkflowMutex
 
         return new LockHandler();
     }
+
+    // Not cancellable, because a cancelled workflow still has to give the lock back
+    private static Task ReleaseAsync(string mutexWorkflowId, string releaseSignalName) =>
+        Workflow.GetExternalWorkflowHandle(mutexWorkflowId).SignalAsync(
+            releaseSignalName,
+            Array.Empty<object?>(),
+            new ExternalWorkflowSignalOptions { CancellationToken = CancellationToken.None });
 
     internal sealed class LockHandle : ILockHandle
     {
@@ -88,11 +116,7 @@ public static class WorkflowMutex
         public string ReleaseSignalName { get; }
 
         /// <inheritdoc />
-        public async ValueTask DisposeAsync()
-        {
-            var mutexHandle = Workflow.GetExternalWorkflowHandle(mutexWorkflowId);
-            await mutexHandle.SignalAsync(ReleaseSignalName, Array.Empty<object?>());
-        }
+        public async ValueTask DisposeAsync() => await ReleaseAsync(mutexWorkflowId, ReleaseSignalName);
     }
 
     internal sealed class LockHandler : ILockHandler
@@ -106,7 +130,16 @@ public static class WorkflowMutex
             var releaseSignalName = Workflow.NewGuid().ToString();
 
             var initiator = Workflow.GetExternalWorkflowHandle(lockRequest.InitiatorId);
-            await initiator.SignalAsync(lockRequest.AcquireLockSignalName, new[] { new AcquireLockInput(releaseSignalName) });
+            try
+            {
+                await initiator.SignalAsync(lockRequest.AcquireLockSignalName, new[] { new AcquireLockInput(releaseSignalName) });
+            }
+            catch (FailureException e) when (!TemporalException.IsCanceledException(e))
+            {
+                // The signal failed, usually because the requester closed while queued, so skip it
+                Workflow.Logger.LogWarning(e, "Skipping closed lock requester '{LockInitiatorId}'", lockRequest.InitiatorId);
+                return;
+            }
 
             var released = false;
             Workflow.Signals[releaseSignalName] = WorkflowSignalDefinition.CreateWithoutAttribute(releaseSignalName, () =>

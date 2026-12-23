@@ -11,6 +11,7 @@ public class WorkflowWithMutex
     private static readonly ActivityOptions ActivityOptions = new()
     {
         StartToCloseTimeout = TimeSpan.FromMinutes(1),
+        CancellationType = ActivityCancellationType.WaitCancellationCompleted,
     };
 
     [WorkflowRun]
