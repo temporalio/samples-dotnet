@@ -56,6 +56,7 @@ public class WorkflowMutexTests : WorkflowEnvironmentTestBase
                 await WaitForLockRequestAsync(second);
 
                 await first.CancelAsync();
+                await WaitForCancellationHandledAsync(first);
 
                 // The first activity is still running, so the second must not get the lock
                 await Assert.ThrowsAsync<TimeoutException>(
@@ -72,8 +73,10 @@ public class WorkflowMutexTests : WorkflowEnvironmentTestBase
         });
     }
 
-    [Fact]
-    public async Task RunAsync_CancelledWhileWaitingForLock_DoesNotBreakQueue()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_ClosedWhileWaitingForLock_DoesNotBreakQueue(bool terminate)
     {
         var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finishFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -95,18 +98,29 @@ public class WorkflowMutexTests : WorkflowEnvironmentTestBase
             {
                 var first = await StartWorkflowAsync(worker, resourceId);
                 await firstStarted.Task.WaitAsync(TestTimeout);
-                var cancelled = await StartWorkflowAsync(worker, resourceId);
-                await WaitForLockRequestAsync(cancelled);
+                var closed = await StartWorkflowAsync(worker, resourceId);
+                await WaitForLockRequestAsync(closed);
                 var next = await StartWorkflowAsync(worker, resourceId);
                 await WaitForLockRequestAsync(next);
 
-                await cancelled.CancelAsync();
-                await WaitForCancellationHandledAsync(cancelled);
+                if (terminate)
+                {
+                    await closed.TerminateAsync();
+                }
+                else
+                {
+                    await closed.CancelAsync();
+                    await WaitForCancellationHandledAsync(closed);
+                }
+
                 finishFirst.TrySetResult();
 
                 await first.GetResultAsync().WaitAsync(TestTimeout);
                 await next.GetResultAsync().WaitAsync(TestTimeout);
-                await AssertCanceledAsync(cancelled);
+                if (!terminate)
+                {
+                    await AssertCanceledAsync(closed);
+                }
 
                 // Only the first and next workflows called the API
                 Assert.Equal(2, apiCalls);

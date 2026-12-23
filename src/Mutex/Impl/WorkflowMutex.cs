@@ -136,7 +136,7 @@ public static class WorkflowMutex
             }
             catch (FailureException e) when (!TemporalException.IsCanceledException(e))
             {
-                // The requester closed while it was queued, so skip it
+                // The signal failed, usually because the requester closed while queued, so skip it
                 Workflow.Logger.LogWarning(e, "Skipping closed lock requester '{LockInitiatorId}'", lockRequest.InitiatorId);
                 return;
             }
