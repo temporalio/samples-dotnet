@@ -13,6 +13,12 @@ public class SagaWorkflow
         var logger = Workflow.Logger;
 
         var options = new ActivityOptions() { StartToCloseTimeout = TimeSpan.FromSeconds(90) };
+        // A cancelled transfer step must finish before it is compensated
+        var transferOptions = new ActivityOptions()
+        {
+            StartToCloseTimeout = TimeSpan.FromSeconds(90),
+            CancellationType = ActivityCancellationType.WaitCancellationCompleted,
+        };
         var compensationOptions = new ActivityOptions()
         {
             StartToCloseTimeout = TimeSpan.FromSeconds(90),
@@ -25,13 +31,13 @@ public class SagaWorkflow
                         () => Activities.WithdrawCompensation(transfer),
                         compensationOptions));
 
-            await Workflow.ExecuteActivityAsync(() => Activities.Withdraw(transfer), options);
+            await Workflow.ExecuteActivityAsync(() => Activities.Withdraw(transfer), transferOptions);
 
             compensations.Add(async () => await Workflow.ExecuteActivityAsync(
                        () => Activities.DepositCompensation(transfer),
                        compensationOptions));
 
-            await Workflow.ExecuteActivityAsync(() => Activities.Deposit(transfer), options);
+            await Workflow.ExecuteActivityAsync(() => Activities.Deposit(transfer), transferOptions);
 
             // throw new Exception
             await Workflow.ExecuteActivityAsync(() => Activities.StepWithError(transfer), options);

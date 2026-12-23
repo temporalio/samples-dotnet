@@ -113,7 +113,87 @@ public class SagaWorkflowTests : WorkflowEnvironmentTestBase
         });
     }
 
-    private static async Task AssertCompensationOrderAsync(WorkflowHandle handle)
+    [Theory]
+    // DepositCompensation also runs for a cancelled Withdraw, because it is registered before Deposit starts
+    [InlineData("Withdraw", new[] { "Withdraw", "DepositCompensation", "WithdrawCompensation" })]
+    [InlineData("Deposit", new[] { "Withdraw", "Deposit", "DepositCompensation", "WithdrawCompensation" })]
+    public async Task RunAsync_WhenCanceledDuringTransferStep_CompensatesAfterStepEnds(
+        string heldActivity, string[] expectedActivities)
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        async Task HoldAsync()
+        {
+            started.TrySetResult();
+            await release.Task;
+        }
+
+        // Neither mock heartbeats, so it keeps running after the cancellation
+        [Activity("Withdraw")]
+        Task MockWithdrawAsync(TransferDetails transfer) => HoldAsync();
+
+        [Activity("Deposit")]
+        Task MockDepositAsync(TransferDetails transfer) => HoldAsync();
+
+        var options = new TemporalWorkerOptions($"tq-{Guid.NewGuid()}").
+            AddWorkflow<SagaWorkflow>().
+            AddActivity(Activities.StepWithError).
+            AddActivity(Activities.WithdrawCompensation).
+            AddActivity(Activities.DepositCompensation);
+        if (heldActivity == "Withdraw")
+        {
+            options.AddActivity(MockWithdrawAsync).AddActivity(Activities.Deposit);
+        }
+        else
+        {
+            options.AddActivity(Activities.Withdraw).AddActivity(MockDepositAsync);
+        }
+
+        using var worker = new TemporalWorker(Client, options);
+        await worker.ExecuteAsync(async () =>
+        {
+            var handle = await StartWorkflowAsync(worker);
+
+            try
+            {
+                await started.Task.WaitAsync(TestTimeout);
+                await handle.CancelAsync();
+                await WaitForCancellationHandledAsync(handle);
+
+                // The step is still running, so no compensation may be scheduled yet
+                var history = await handle.FetchHistoryAsync();
+                Assert.DoesNotContain(
+                    history.Events,
+                    e => e.ActivityTaskScheduledEventAttributes?.ActivityType.Name.EndsWith(
+                        "Compensation", StringComparison.Ordinal) == true);
+
+                release.TrySetResult();
+                var failure = await Assert.ThrowsAsync<WorkflowFailedException>(
+                    () => handle.GetResultAsync().WaitAsync(TestTimeout));
+                Assert.IsType<CanceledFailureException>(failure.InnerException);
+                await AssertCompensationOrderAsync(handle, expectedActivities);
+            }
+            finally
+            {
+                release.TrySetResult();
+            }
+        });
+    }
+
+    private static Task WaitForCancellationHandledAsync(WorkflowHandle handle) =>
+        AssertMore.EventuallyAsync(async () =>
+        {
+            var history = await handle.FetchHistoryAsync();
+            var requested = Assert.Single(
+                history.Events, e => e.WorkflowExecutionCancelRequestedEventAttributes != null);
+            Assert.Contains(
+                history.Events,
+                e => e.EventId > requested.EventId && e.WorkflowTaskCompletedEventAttributes != null);
+        });
+
+    private static async Task AssertCompensationOrderAsync(
+        WorkflowHandle handle, string[]? expectedActivities = null)
     {
         // Read completed activity names from the server history, in completion order.
         var history = await handle.FetchHistoryAsync();
@@ -125,7 +205,7 @@ public class SagaWorkflowTests : WorkflowEnvironmentTestBase
             Select(evt => activityNames[evt.ActivityTaskCompletedEventAttributes!.ScheduledEventId]).
             ToArray();
 
-        Assert.Equal(ExpectedCompletedActivities, completedActivities);
+        Assert.Equal(expectedActivities ?? ExpectedCompletedActivities, completedActivities);
     }
 
     private async Task WithCanceledWorkflowAsync(
