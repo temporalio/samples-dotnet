@@ -61,6 +61,7 @@
     <ProjectReference Include="..\src\UpdatableTimer\TemporalioSamples.UpdatableTimer.csproj" />
     <ProjectReference Include="..\src\UpdateWithStartEarlyReturn\TemporalioSamples.UpdateWithStartEarlyReturn.csproj" />
     <ProjectReference Include="..\src\UpdateWithStartLazyInit\TemporalioSamples.UpdateWithStartLazyInit.csproj" />
+    <ProjectReference Include="..\src\UpgradeOnContinueAsNew\TemporalioSamples.UpgradeOnContinueAsNew.csproj" />
     <ProjectReference Include="..\src\WorkerSpecificTaskQueues\TemporalioSamples.WorkerSpecificTaskQueues.csproj" />
     <ProjectReference Include="..\src\WorkflowStreams\BasicPublishSubscribe\TemporalioSamples.WorkflowStreams.BasicPublishSubscribe.csproj" />
     <ProjectReference Include="..\src\WorkflowStreams\BoundedLog\TemporalioSamples.WorkflowStreams.BoundedLog.csproj" />
